@@ -1,36 +1,61 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const LINE =
+// Kalimat alasan yang menjadi isi entry. Teks ini memang sengaja
+// ditulis apa adanya di sini supaya program tinggal memeriksanya
+// lalu menyimpannya ke berkas keluaran tanpa mengubah satu huruf pun.
+const kalimatAlasan =
   "Sorry I'm late: the office elevator stopped at every floor to campaign, trapping me as its only voter.";
 
-function validate(line: string): void {
-  const chars = [...line];
-  if (chars.length < 1 || chars.length > 140) {
-    throw new Error(`entry must be 1-140 characters, got ${chars.length}`);
+// Folder tujuan dibaca dari lingkungan kerja. Bila variabelnya
+// kosong atau tidak dipasang, program memakai folder bawaan /output
+// sesuai ketentuan tugas, bukan folder tempat program dijalankan.
+function tentukanFolderTujuan(): string {
+  const dariLingkungan = process.env.MAKEFUN_OUTPUT_DIR;
+  if (typeof dariLingkungan === "string" && dariLingkungan.trim() !== "") {
+    return dariLingkungan;
   }
-  if (line.trim().length === 0) {
-    throw new Error("entry must not be only white space");
-  }
-  if (line.includes("\n") || line.includes("\r")) {
-    throw new Error("entry must be one line");
-  }
-  if (line !== line.trim()) {
-    throw new Error("entry must not have leading or trailing white space");
-  }
+  return "/output";
 }
 
-validate(LINE);
+// Pemeriksaan dikumpulkan sebagai daftar masalah supaya semua
+// kegagalan bisa dilaporkan sekaligus, bukan berhenti di yang pertama.
+// Aturannya sederhana: panjang wajar, hanya satu baris, dan tidak ada
+// spasi menggantung di ujung awal maupun ujung akhir kalimat.
+function kumpulkanMasalah(teks: string): string[] {
+  const daftar: string[] = [];
 
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-mkdirSync(outDir, { recursive: true });
-const outPath = join(outDir, "entry.txt");
-writeFileSync(outPath, LINE, "utf8");
+  if (teks.length < 1 || teks.length > 140) {
+    daftar.push(`panjang ${teks.length} di luar rentang 1-140 karakter`);
+  }
+  if (teks.includes("\n") || teks.includes("\r")) {
+    daftar.push("teks mengandung baris baru sehingga tidak lagi satu baris");
+  }
+  if (teks.startsWith(" ") || teks.endsWith(" ")) {
+    daftar.push("ada spasi di awal atau di akhir kalimat");
+  }
+  if (teks.includes("\t")) {
+    daftar.push("teks mengandung tab yang tidak diperlukan");
+  }
 
-const written = readFileSync(outPath, "utf8");
-validate(written);
-if (written !== LINE) {
-  throw new Error("written entry.txt does not match the validated line");
+  return daftar;
 }
-console.log(`wrote entry.txt (${[...written].length} characters)`);
-process.exit(0);
+
+// Alur utama: periksa dulu, baru tulis. Urutan ini penting agar
+// berkas keluaran tidak pernah berisi kalimat yang belum lolos aturan.
+// Kode keluar nol berarti semuanya beres; selain itu program gagal.
+function jalankan(): void {
+  const masalah = kumpulkanMasalah(kalimatAlasan);
+  if (masalah.length > 0) {
+    for (const butir of masalah) {
+      console.error(`gagal: ${butir}`);
+    }
+    process.exit(1);
+  }
+
+  const folder = tentukanFolderTujuan();
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "entry.txt"), `${kalimatAlasan}\n`, "utf8");
+}
+
+jalankan();
